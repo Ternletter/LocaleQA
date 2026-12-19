@@ -1,0 +1,100 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><title>LocaleQA | 在地化檢查台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#182e44;font:15px/1.55 system-ui,"Microsoft JhengHei",sans-serif}main,header>div{width:min(1240px,94%);margin:auto}header{background:#191936;color:white;padding:18px 0}header b{font-size:21px}header span{color:#93e3cb}header>div,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header>div{justify-content:space-between}main{padding:25px 0 50px}h1{font-size:26px;margin:0 auto 0 0}button,select,input,textarea,.btn{color:inherit;font:inherit;border:1px solid #cad5de;border-radius:7px;padding:9px 12px;background:white;max-width:100%}button,.btn,summary,select{cursor:pointer;font-weight:600}button:hover,.btn:hover{border-color:#077d70;background:#e2f6f0;color:#11594e}.primary{background:#a43319;color:white;border-color:#087865}textarea{display:block;width:100%;resize:vertical}details,.panel{background:white;margin:16px 0;border:1px solid #dce4e9;border-radius:12px;padding:16px}summary{color:#17695e}small,p,#status{color:#51677a}#status{margin:8px 0;overflow-wrap:anywhere}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}#stats button{display:flex;align-items:center;gap:14px;text-align:left;padding:14px}#stats b{font-size:28px}#stats button[aria-pressed=true]{box-shadow:inset 0 -3px #088975;background:#e6f6f1}.err{color:#a52e2b;background:#fff1ef}.warn{color:#815000;background:#fff4d8}.good{background:#e6f6f0;color:#126453}.row{display:grid;grid-template-columns:18% 26% 31% 25%;padding:15px 0;border-top:1px solid #e3e9ed;overflow-wrap:anywhere}.row>div{padding:0 10px;white-space:pre-wrap}.row strong{font:600 14px monospace}.row span{display:inline-block;margin:1px 4px 5px 0;padding:3px 7px;border-radius:5px;font-size:13px}.row textarea{padding:7px;min-height:64px}.head{font-weight:700;background:#f3f6f8;margin-top:16px;padding:8px 0}.bar input{flex:1;min-width:160px}.bar{margin:8px 0}#nav{justify-content:center}#msg{color:#a52e2b}code{color:#126453}#gloss{max-width:520px}.tip{font-size:13px}button:disabled{opacity:.5;cursor:default}@media(max-width:760px){.row{grid-template-columns:1fr;gap:8px}.head{display:none}#stats{grid-template-columns:1fr 1fr}.row>div{padding:0}#stats button{padding:8px}h1{width:100%}}
+</style>
+<header><div><b>◈ 字哨　<small style="color:#c2d4e1">Ternletter · LocaleQA 1.2</small></b><span>●　離線模式　／　台灣繁中</span></div></header>
+<main><div class="bar"><h1>在地化檢查台</h1><button id="demo">載入範例</button><label class="btn">匯入檔案<input hidden type="file" id="file" accept=".csv,.tsv,.json,.txt"></label><button id="save" class="primary">儲存專案 JSON</button></div>
+<div id="status"></div><div id="msg" role="alert"></div>
+<details id="settings"><summary>貼上資料、格式說明與檢查規則</summary>
+<p>匯入 UTF-8 CSV、TSV 或 JSON 陣列。欄位為 <code>id,source,target,limit</code>（識別碼、原文、譯文、字數上限），前 3 欄必填，欄名可用中英文。字數上限可省略。直接從試算表複製時請包含標題。最多 5,000 列、2 MB（本工具專案 10 MB）。額外欄位不會保留。</p>
+<textarea id="paste" rows="4" placeholder="id,source,target,limit"></textarea><div class="bar"><button id="read" class="primary">載入貼上內容</button><button id="template">下載 CSV 範本</button></div>
+<p>術語表每行輸入一組「原文=指定譯詞」。英文忽略大小寫，其他語言按字串比對。清空可停用。</p><textarea id="gloss" rows="4"></textarea><div class="bar"><button id="apply">套用術語表</button></div>
+<p class="tip">規則比對 {name}、{0}、&#36;{name}、{{name}}、部分 printf 參數、常見標籤、阿拉伯數字及換行。字數為移除標籤後的 Unicode 碼位，包含參數。複雜 ICU、語意、畫面溢出及實際功能須人工確認。此工具只在記憶體中編輯，請在關閉前儲存 JSON。CSV 會在疑似公式前加入單引號，完整原文請用 JSON。</p></details>
+<div id="stats"></div>
+<section class="panel"><div class="bar"><input id="find" placeholder="搜尋識別碼、原文或譯文" aria-label="搜尋"><select id="rule" aria-label="檢查類型"></select><button id="english">英文報告 HTML</button><button id="issues">匯出全部問題 CSV</button><button id="csv">匯出全部譯文 CSV</button></div>
+<div class="bar"><small id="count"></small><small>英文報告含所有警示及備註，交付前請檢查敏感資料。</small><button id="undo">復原修改</button></div>
+<div class="row head"><div>識別碼</div><div>原文</div><div>台灣繁中譯文</div><div>檢查結果</div></div><div id="rows"></div>
+<div id="nav" class="bar"><button id="prev">上一頁</button><span id="page"></span><button id="next">下一頁</button></div></section></main>
+<script>
+'use strict';
+const $=s=>document.getElementById(s), el=(tag,t,c)=>{let e=document.createElement(tag);e.textContent=t;if(c)e.className=c;return e};
+const sample=[['skill.trigger','Below 30% HP','生命值低於或等於 30%'],['buff','At the end of each turn','每回合開始時'],['reward','Get {qty} gems','獲得寶石'],['skill.stun','Stun for 2 turns','暈眩 3 回合'],['save','Save changes','保存變更'],['hint','<b>Ready</b>','<b>準備好了'],['start','Start game','立即開始遊戲',4],['sync','Sync now',''],['shop','Claim all','全部領取'],['level','Level %d','等級 %d'],['quit','Exit','Exit'],['ok','Confirm','確認']].map(([id,source,target,limit])=>({id,source,target,limit:limit||''}));
+let data=[],group=0,page=0,historyList=[],dirty=false,label='',terms='Save=儲存\nStun=暈眩\nLevel=等級',result=[];
+const keys=['id','source','target','limit'], token=/\{\{[\w.-]+\}\}|\$?\{[\w.:-]+\}|%(?:\d+\$)?[-+0#]*\d*(?:\.\d+)?[diufsgxXc]/g,tag=/<\/?[A-Za-z][^<>]*>/g;
+function parseCSV(s,sep){
+let a=[],r=[],v='',q=false,end=false;
+for(let i=0;i<s.length;i++){let c=s[i];if(q){if(c==='"'){if(s[i+1]==='"'){v+='"';i++}else{q=false;end=true}}else v+=c;continue}
+if(c===sep||c==='\n'||c==='\r'){r.push(v);v='';end=false;if(c!==sep){if(r.length>1||r[0].trim())a.push(r);r=[];if(c==='\r'&&s[i+1]==='\n')i++}}
+else if(c==='"'&&!v&&!end)q=true;else if(end||c==='"')throw Error('引號格式錯誤，請檢查第 '+(a.length+1)+' 筆');else v+=c}
+if(q)throw Error('缺少結尾引號');if(r.length||v||end) a.push([...r,v]);return a}
+function parse(s){
+if(new Blob([s]).size>(s.startsWith('{"format":"localeQA1"')?10000000:2000000))throw Error('資料超過 2 MB');s=s.replace(/^\uFEFF/,'');let list,g=terms;
+if(/^\s*[\[{]/.test(s)){list=JSON.parse(s);if(!Array.isArray(list)&&list?.format==='localeQA1'){g=list.glossary;list=list.rows}}
+else{let a=parseCSV(s,s.split(/\r?\n/)[0].includes('\t')?'\t':',');let h=(a.shift()||[]).map(x=>x.trim().toLowerCase());if(h.some(v=>!v))throw Error('欄名不可空白');if(new Set(h).size!==h.length)throw Error('標題重複');list=a.map((r,i)=>{if(r.length!==h.length)throw Error('資料第 '+(i+1)+' 列欄數錯誤');return Object.fromEntries(h.map((x,j)=>[x,r[j]]))})}
+if(!Array.isArray(list)||!list.length||list.length>5000)throw Error('需要 1 至 5,000 筆資料');
+let rows=list.map((o,i)=>{let row={};keys.forEach((k,j)=>{let z=o?.[k]??o?.[['識別碼','原文','譯文','字數上限'][j]]??(j===3?'':undefined);if(!['number','string'].includes(typeof z))throw Error('第 '+(i+1)+' 筆缺少或無法辨識 '+k);row[k]=String(z)});if(row.limit&&!/^[1-9]\d{0,5}$/.test(row.limit))throw Error('字數上限應為正整數或留空');row.note=typeof o.note==="string"?o.note:"";return row});validate(g);return [rows,g]}
+function validate(g){if(typeof g!=='string'||g.length>10000||g.split('\n').some(l=>l.trim()&&!/^[^=]+=[^=]+$/.test(l.trim())))throw Error('術語請使用 原文=譯詞 格式，最多一萬字元')}
+function freq(a){let m=new Map;for(let x of a)m.set(x,(m.get(x)||0)+1);return m}
+function check(){
+let ids=freq(data.map(o=>o.id.trim())),pairs=new Map,dict=terms.split('\n').filter(l=>l.trim()).map(l=>l.split('=').map(x=>x.trim()));
+for(let {source:s,target:t} of data){if(!pairs.has(s))pairs.set(s,new Set);if(t.trim())pairs.get(s).add(t)}
+result=data.map(({id,source:s,target:t,limit:l},i)=>{
+let a=[],add=(r,m='',w=false)=>a.push({r,m,w}),plain=x=>x.replace(tag,''),vals=(x,re)=>JSON.stringify((x.match(re)||[]).sort());
+if(!id.trim())add('缺少識別碼');else if(ids.get(id.trim())>1)add('識別碼重複');if(!s.trim())add('缺少原文');
+if(!t.trim())add('漏譯');else{
+if(vals(s,token)!==vals(t,token))add('參數不符',(s.match(token)||[]).join(' ')+' → '+((t.match(token)||[]).join(' ')||'無'));
+else if((s.match(token)||[]).filter(x=>x[0]=='%'&&!x.includes('$')).join()!==(t.match(token)||[]).filter(x=>x[0]=='%'&&!x.includes('$')).join())add('參數順序');
+if(JSON.stringify(s.match(tag))!==JSON.stringify(t.match(tag)))add('標籤差異');
+let nums=x=>vals(plain(x).replace(token,''),/[+-]?\d+(?:[.,]\d+)*%?/g);
+if(nums(s)!==nums(t))add('數字差異',nums(s)+' → '+nums(t),true);
+if((s.match(/\r?\n|\\n/g)||[]).length!==(t.match(/\r?\n|\\n/g)||[]).length)add('換行差異','',true);
+if(s.trim()===t.trim()&&/[a-z]/i.test(plain(s).replace(token,'')))add('疑似未翻譯','',true);
+if((/\b(below|less than|under)\b/i.test(s)&&/高於|大於|(?<!不)超過/.test(t))||(/\b(above|greater than|over)\b/i.test(s)&&/低於|小於|少於/.test(t)))add('條件方向待查','請核對高於或低於',true);
+if((/\d+\s*turns?\b/i.test(s)&&/\d+\s*秒/.test(t))||(/\d+\s*seconds?\b/i.test(s)&&/\d+\s*回合/.test(t)))add('時間單位待查','回合／秒',true);
+const lower = /\b(?:below|less than|under)\s+(\d+(?:\.\d+)?%?)(?![\d.%])/i.exec(s);
+if (lower && !/\b(?:not|never)\s+(below|less than|under)\b/i.test(s)
+    && !/\bor (?:below|less|under)\b/i.test(s)
+    && /低於或等於|小於或等於|不超過|至多|≤/.test(t)
+    && nums(s) === nums(t)) add('門檻包含等號', lower[1], true);
+if ((/\bend of (?:each|every|the|your) turn\b/i.test(s) && /回合開始/.test(t)) ||
+    (/\bstart of (?:each|every|the|your) turn\b/i.test(s) && /回合結束/.test(t)))
+    add('回合時機待查','',true);
+if(/[\u200b\ufeff\ufffd]/.test(t))add('隱藏或替代字元','',true);
+if(t!==t.trim())add('首尾空白','',true);
+if(pairs.get(s).size>1)add('同文異譯','',true);
+let n=Array.from(plain(t)).length;if(l&&n>+l)add('超出字數',n+' / '+l,true);
+for(let [k,v] of dict){let found=/^[a-z0-9 ]+$/i.test(k)?new RegExp('\\b'+k+'\\b','i').test(s):s.toLowerCase().includes(k.toLowerCase());if(found&&!t.includes(v))add('術語待查',k+' → '+v,true)}
+}return {i,a,level:a.some(x=>!x.w)?1:a.length?2:3}})}
+
+function render(){
+$('status').textContent=label+'　·　'+data.length+' 筆　·　'+(dirty?'尚未儲存修改':'本機資料');$('undo').disabled=!historyList.length;
+$('stats').replaceChildren(...['全部文字','錯誤','待確認','無警示'].map((t,i)=>{let b=el('button',t);b.prepend(el('b',i?result.filter(x=>x.level===i).length:data.length));b.setAttribute('aria-pressed',i===group);b.onclick=()=>{group=i;page=0;$('rule').value='';render()};return b}));
+let old=$('rule').value;$('rule').replaceChildren(new Option('全部規則',''),...Array.from(new Set(result.flatMap(x=>x.a.map(y=>y.r)))).map(x=>new Option(x,x)));$('rule').value=old;$('rule').selectedIndex=Math.max(0,$('rule').selectedIndex);
+let q=$('find').value.toLowerCase(),r=$('rule').value,show=result.filter(x=>(!group||group===x.level)&&(!r||x.a.some(y=>y.r===r))&&[data[x.i].id,data[x.i].source,data[x.i].target].some(z=>z.toLowerCase().includes(q)));
+let pages=Math.max(1,Math.ceil(show.length/25));page=Math.min(page,pages-1);$('prev').disabled=!page;$('next').disabled=page>=pages-1;$('page').textContent=(page+1)+' / '+pages;$('count').textContent='符合 '+show.length+' 筆';$('rows').replaceChildren();
+for(let {i,a} of show.slice(page*25,page*25+25)){let o=data[i],row=el('div','','row'),id=el('div'),edit=el('div'),flags=el('div'),box=el('textarea');id.append(el('strong',o.id||'—'),el('p','#'+(i+1)+(o.limit?' · 上限 '+o.limit:''),'tip'));box.value=o.target;box.setAttribute('aria-label','譯文 '+o.id+' #'+(i+1));box.oninput=()=>{dirty=true;$('status').textContent=label+' · 尚未儲存修改'};box.onchange=()=>{historyList.push([i,o.target]);o.target=box.value;check();setTimeout(()=>{let focus=document.activeElement;let next=focus?.getAttribute('aria-label');let pos=focus?.selectionStart;render();if(focus?.tagName==='TEXTAREA'&&next){let dest=[...$('rows').querySelectorAll('textarea')].find(x=>x.getAttribute('aria-label')===next);if(dest){dest.focus();dest.setSelectionRange(pos,pos)}}},0)};edit.append(box);for(let x of a)flags.append(el('span',x.r+(x.m?' · '+x.m:''),x.w?'warn':'err'));let note=el('input');note.placeholder='審校備註（可填英文）';note.value=o.note||'';note.oninput=()=>{o.note=note.value;dirty=true;$('status').textContent='尚未儲存修改'};edit.append(note);if(!a.length)flags.append(el('span','無警示','good'));row.append(id,el('div',o.source),edit,flags);$('rows').append(row)}
+if(!show.length)$('rows').append(el('p','沒有符合條件的文字。'))}
+function init(rows,g,name){if(dirty&&!confirm('目前修改尚未儲存，確定替換？'))return;data=rows;terms=g;$('gloss').value=g;label=name;dirty=false;group=page=0;historyList=[];$('msg').textContent=$('find').value=$('rule').value='';$('settings').open=false;check();render()}
+function attempt(f){try{f();$('msg').textContent=''}catch(e){$('msg').textContent='未套用變更 · '+e.message}}
+function download(name,s){let a=el('a');a.href=URL.createObjectURL(new Blob([s],{type:name.endsWith('.csv')?'text/csv;charset=utf-8':name.endsWith('.html')?'text/html;charset=utf-8':'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function csv(name,rows){download(name+'.csv','\ufeff'+rows.map(r=>r.map(v=>{v=String(v);return '"'+(/^\s*[=+\-@＝＋－＠]|^[\r\n\t]/.test(v)?"'":'')+v.replaceAll('"','""')+'"'}).join(',')).join('\r\n'))}
+$('save').onclick=()=>{let s=JSON.stringify({format:'localeQA1',glossary:terms,rows:data});if(new Blob([s]).size>10000000){$('msg').textContent='專案超過 10 MB，請另存譯文 CSV 並分批處理';return}download('LocaleQA.json',s);dirty=false;render();$('status').textContent='已要求下載專案，請確認檔案已存入電腦。'};
+$('csv').onclick=()=>csv('Translations',[keys,...data.map(o=>keys.map(k=>o[k]))]);
+$('issues').onclick=()=>csv('QA-Report',[['列','id','等級','規則','說明','source','target','note'],...result.flatMap(({i,a})=>a.map(x=>[i+1,data[i].id,x.w?'待確認':'錯誤',x.r,x.m,data[i].source,data[i].target,data[i].note||'']))]);
+$('template').onclick=()=>csv('Template',[keys,['menu.play','Play','開始遊戲','6']]);
+$('apply').onclick=()=>attempt(()=>{validate($('gloss').value);terms=$('gloss').value;dirty=true;check();render()});
+$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value='';try{if(f.size>10000000)throw Error('檔案過大');let s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());init(...parse(s),f.name)}catch(e){$('msg').textContent='匯入失敗 · '+e.message}};
+$('read').onclick=()=>attempt(()=>init(...parse($('paste').value),'貼上資料'));
+$('demo').onclick=()=>init(structuredClone(sample),'Save=儲存\nStun=暈眩\nLevel=等級','示範專案');
+$('undo').onclick=()=>{if(historyList.length){let [i,t]=historyList.pop();data[i].target=t;dirty=true;check();render()}};
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+$('find').oninput=$('rule').onchange=()=>{page=0;render()};
+const names={'門檻包含等號':'Inclusive vs strict threshold','回合時機待查':'Turn timing reversal','缺少識別碼':'Missing ID','識別碼重複':'Duplicate ID','缺少原文':'Missing source','漏譯':'Empty translation','參數不符':'Placeholder mismatch','參數順序':'Argument order','標籤差異':'Markup mismatch','數字差異':'Number mismatch','換行差異':'Line break mismatch','疑似未翻譯':'Possible untranslated text','首尾空白':'Edge whitespace','同文異譯':'Inconsistent translation','超出字數':'Length exceeded','術語待查':'Glossary deviation','條件方向待查':'Check threshold direction','時間單位待查':'Check turns vs seconds','隱藏或替代字元':'Invisible or replacement character'};
+$('english').onclick=()=>{
+let esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+let report='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ternletter | QA report</title><style>body{font:16px/1.55 system-ui;color:#191936;max-width:900px;margin:5% auto;padding:16px;overflow-wrap:anywhere}article{border-top:1px solid #ccc;padding:16px 0;break-inside:avoid;white-space:pre-wrap}b{color:#a43319}</style><b>TERNLETTER　 /　 LOCALEQA 1.2</b><h1>Traditional Chinese text review</h1><p>'+data.length+' strings checked · '+result.filter(x=>x.level===1).length+' rows with errors · '+result.filter(x=>x.level===2).length+' further rows to review</p><p>Automated checks across all rows. Only flagged or annotated entries are shown. Verify wording, context and layout in the build before release.</p>';
+for(let {i,a} of result){let o=data[i];if(!a.length&&!o.note)continue;report+='<article><b>#'+(i+1)+'　'+esc(o.id)+'</b><p>Source　'+esc(o.source)+'</p><p lang="zh-Hant">ZH-TW　'+esc(o.target)+'</p>'+a.map(x=>'<div>'+(x.w?'Review':'Error')+' · '+names[x.r]+(x.m&&!['條件方向待查','時間單位待查'].includes(x.r)?'　'+esc(x.m):'')+'</div>').join('')+(o.note?'<p>Reviewer note　'+esc(o.note)+'</p>':'')+'</article>'}
+download('Ternletter-QA.html',report+'</html>')};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};$('demo').click()
+</script></html>
+

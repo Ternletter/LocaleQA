@@ -1,0 +1,5 @@
+id,source,target,limit
+trigger,Below 30% HP,生命值低於或等於 30%,
+reward,Get {qty} gems,獲得寶石,
+turn,At the end of each turn,每回合開始時,
+control,Save,儲存,4
